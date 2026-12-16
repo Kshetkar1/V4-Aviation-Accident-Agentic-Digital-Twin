@@ -102,12 +102,13 @@ class ClaimReview:
 
 @dataclass(frozen=True)
 class SpecialistAttempt:
-    """Record one request and its accepted reply or visible failure."""
+    """Keep the submitted reply beside the reviewed result and any failure."""
 
     request: SpecialistRequest
     reply: Optional[SpecialistReply]
     error: Optional[str] = None
     reviews: tuple[ClaimReview, ...] = ()
+    submitted_reply: Optional[SpecialistReply] = None
 
 
 @dataclass(frozen=True)
@@ -180,7 +181,10 @@ class SpecialistRunner:
                     request, "missing_information", SpecialistClaim(item)
                 ))
         except (SpecialistUnavailable, ValueError) as error:
-            return SpecialistAttempt(request, None, f"Claim review failed: {error}", tuple(reviews))
+            return SpecialistAttempt(
+                request, None, f"Claim review failed: {error}", tuple(reviews),
+                submitted_reply=reply,
+            )
 
         accepted = SpecialistReply(
             observations=tuple(
@@ -196,9 +200,12 @@ class SpecialistRunner:
         )
         if reviews and not any(review.accepted for review in reviews):
             return SpecialistAttempt(
-                request, None, "Claim review rejected every entry.", tuple(reviews)
+                request, None, "Claim review rejected every entry.", tuple(reviews),
+                submitted_reply=reply,
             )
-        return SpecialistAttempt(request, accepted, reviews=tuple(reviews))
+        return SpecialistAttempt(
+            request, accepted, reviews=tuple(reviews), submitted_reply=reply
+        )
 
     def _review_claim(
         self, request: SpecialistRequest, category: ClaimCategory, claim: SpecialistClaim

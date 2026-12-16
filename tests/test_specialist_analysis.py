@@ -144,6 +144,8 @@ class SpecialistAnalysisTests(unittest.TestCase):
             attempt.reply, SpecialistReply((observation,), (), ("Circuit identity was not given.",))
         )
         self.assertEqual([review.accepted for review in attempt.reviews], [True, False, False, True])
+        self.assertIn(unsupported, attempt.submitted_reply.observations)
+        self.assertIn(recommendation, attempt.submitted_reply.hypotheses)
         self.assertEqual(attempt.reviews[1].claim, unsupported)
         self.assertEqual(attempt.reviews[2].category, "hypothesis")
         self.assertIs(reviewer.call_args_list[0].args[0].context, context)
@@ -187,3 +189,4 @@ class SpecialistAnalysisTests(unittest.TestCase):
                 ).attempts[0]
                 self.assertIsNone(attempt.reply)
                 self.assertIn("Claim review failed", attempt.error)
+                self.assertEqual(attempt.submitted_reply, specialist.analyze.return_value)
