@@ -1,9 +1,9 @@
-"""Offline acceptance checks for the first component of P1 Box 2."""
+"""Offline acceptance checks for preparing a task question before routing."""
 
 import unittest
 from unittest.mock import Mock
 
-from aviation_twin.box1 import NarrativeRecord, PreparedP1Run, RecordProvenance, RunController
+from aviation_twin.narrative_setup import NarrativeRecord, PreparedP1Run, RecordProvenance, RunController
 from aviation_twin.routing_preparation import (
     AnomalyEncoder,
     AnomalyFocus,
@@ -21,10 +21,10 @@ NARRATIVE = (
 
 
 class RoutingPreparationTests(unittest.TestCase):
-    """Exercise the Box 1 handoff with separate offline encoders."""
+    """Exercise the narrative setup handoff with separate offline encoders."""
 
     def setUp(self) -> None:
-        """Build a Box 1 result from an invented preliminary narrative."""
+        """Prepare two task contexts from an invented preliminary narrative."""
         record = NarrativeRecord(
             RecordProvenance("invented-v1", "DEMO-ROLL", "AIRCRAFT-1"),
             narr_accp=NARRATIVE,
@@ -45,7 +45,7 @@ class RoutingPreparationTests(unittest.TestCase):
         self.preparer = TaskQuestionPreparer(self.diagnosis_encoder, self.prognosis_encoder)
 
     def test_prepares_grounded_questions_from_separate_contexts(self) -> None:
-        """Each encoder gets its own Box 1 context and produces its task question."""
+        """Each encoder gets its own task context and produces its task question."""
         diagnosis = self.preparer.prepare(self.run.diagnosis)
         prognosis = self.preparer.prepare(self.run.prognosis)
 

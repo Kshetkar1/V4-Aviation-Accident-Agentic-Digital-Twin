@@ -1,9 +1,9 @@
-"""Offline Box 1 acceptance checks using invented records."""
+"""Offline narrative selection and task setup checks using invented records."""
 
 from dataclasses import FrozenInstanceError
 import unittest
 
-from aviation_twin.box1 import (
+from aviation_twin.narrative_setup import (
     NarrativeExclusion,
     NarrativeRecord,
     NarrativeSelector,
@@ -14,7 +14,7 @@ from aviation_twin.box1 import (
 )
 
 
-class Box1Tests(unittest.TestCase):
+class NarrativeSetupTests(unittest.TestCase):
     def setUp(self) -> None:
         self.provenance = RecordProvenance(
             dataset_version="invented-export-v1",

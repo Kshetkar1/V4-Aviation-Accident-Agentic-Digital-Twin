@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Optional, Protocol, Union
 from uuid import UUID
 
-from .box1 import Task, TaskContext
+from .narrative_setup import Task, TaskContext
 
 
 @dataclass(frozen=True)

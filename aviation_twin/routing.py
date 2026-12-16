@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Optional, Protocol
 
-from .box1 import TaskContext
+from .narrative_setup import TaskContext
 from .routing_preparation import EvidenceSpan, PreparedRoutingInput
 
 

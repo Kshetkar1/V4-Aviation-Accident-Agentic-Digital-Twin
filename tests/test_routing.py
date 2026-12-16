@@ -1,9 +1,9 @@
-"""Test Box 2 specialist routing with invented data and offline replies."""
+"""Test independent specialist routing with invented data and offline replies."""
 
 import unittest
 from unittest.mock import Mock
 
-from aviation_twin.box1 import NarrativeRecord, PreparedP1Run, RecordProvenance, RunController
+from aviation_twin.narrative_setup import NarrativeRecord, PreparedP1Run, RecordProvenance, RunController
 from aviation_twin.routing import (
     DualRouter,
     RoleSelection,
@@ -21,7 +21,7 @@ from aviation_twin.routing_preparation import (
 
 
 class DualRouterTests(unittest.TestCase):
-    """Observe requests and results through the Box 1 and Box 2 handoffs."""
+    """Observe requests and results from task setup through specialist routing."""
 
     def setUp(self) -> None:
         """Create one invented report and distinct offline decisions."""

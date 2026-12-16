@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 from typing import Callable, Literal, Optional, Union
 from uuid import UUID
 
-from .box1 import TaskContext
+from .narrative_setup import TaskContext
 from .routing import (
     DualRouter, RoleSelection, RoutingRequest, RoutingResult, RoutingUnavailable,
     SpecialistRole,
@@ -49,7 +49,7 @@ class ModelExchange:
 
 
 @dataclass(frozen=True)
-class Box2Result:
+class RoutingWorkflowResult:
     """Return the in-memory outcome and the location of its saved record."""
 
     preparation: Union[PreparedRoutingInput, RoutingPreparationFailure]
@@ -57,7 +57,7 @@ class Box2Result:
     artifact: Path
 
 
-class Box2ResultStore:
+class RoutingResultStore:
     """Write a complete private artifact for each attempt under its task run ID."""
 
     def __init__(self, directory: Path) -> None:
@@ -73,7 +73,7 @@ class Box2ResultStore:
         directory = self._directory / str(context.run_id)
         directory.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(
-            "w", encoding="utf-8", dir=directory, prefix="box2-", suffix=".tmp", delete=False
+            "w", encoding="utf-8", dir=directory, prefix="routing-", suffix=".tmp", delete=False
         ) as stream:
             temporary = Path(stream.name)
             try:
@@ -197,15 +197,15 @@ class _SessionRouter:
             raise RoutingUnavailable(f"Malformed specialist reply: {error}") from error
 
 
-class Box2:
+class RoutingWorkflow:
     """Prepare, route, and record one task without sharing task state."""
 
-    def __init__(self, sessions: SessionFactory, store: Box2ResultStore) -> None:
+    def __init__(self, sessions: SessionFactory, store: RoutingResultStore) -> None:
         """Accept a session factory and a private artifact store."""
         self._sessions = sessions
         self._store = store
 
-    def run(self, context: TaskContext) -> Box2Result:
+    def run(self, context: TaskContext) -> RoutingWorkflowResult:
         """Run anomaly selection first, then route only a successfully prepared task."""
         sessions = _TaskSessions(self._sessions, context)
         encoder = _SessionAnomalyEncoder(sessions)
@@ -223,4 +223,4 @@ class Box2:
                 _SessionRouter(sessions, "sol"), _SessionRouter(sessions, "opus"), P1_ROLES
             ).route(preparation)
         artifact = self._store.save(context, preparation, routing, sessions.exchanges)
-        return Box2Result(preparation, routing, artifact)
+        return RoutingWorkflowResult(preparation, routing, artifact)

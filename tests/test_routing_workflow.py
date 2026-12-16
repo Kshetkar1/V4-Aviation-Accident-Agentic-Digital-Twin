@@ -1,16 +1,16 @@
-"""Exercise all of Box 2 through a simulated JSON model exchange."""
+"""Exercise anomaly selection and specialist routing through a simulated JSON model exchange."""
 
 import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from aviation_twin.box1 import NarrativeRecord, PreparedP1Run, RecordProvenance, RunController
-from aviation_twin.box2 import Box2, Box2ResultStore, P1_ROLES
+from aviation_twin.narrative_setup import NarrativeRecord, PreparedP1Run, RecordProvenance, RunController
+from aviation_twin.routing_workflow import P1_ROLES, RoutingResultStore, RoutingWorkflow
 from aviation_twin.routing_preparation import RoutingPreparationFailure
 
 
-class Box2Tests(unittest.TestCase):
+class RoutingWorkflowTests(unittest.TestCase):
     """Verify task isolation, routing, and private records end to end offline."""
 
     def setUp(self) -> None:
@@ -47,7 +47,7 @@ class Box2Tests(unittest.TestCase):
                 {"role_id": "weather", "reason": "The crew reported turbulence."},
             ]),
         }
-        self.box = Box2(self.new_session, Box2ResultStore(self.directory))
+        self.workflow = RoutingWorkflow(self.new_session, RoutingResultStore(self.directory))
 
     def new_session(self, run_id, stage):
         """Return a fresh offline session and record its request."""
@@ -60,10 +60,10 @@ class Box2Tests(unittest.TestCase):
 
         return exchange
 
-    def test_full_box2_saves_evidence_questions_and_both_routes_per_task(self) -> None:
-        """Start with Box 1 and verify Box 2's requests and saved artifacts."""
-        diagnosis = self.box.run(self.run.diagnosis)
-        prognosis = self.box.run(self.run.prognosis)
+    def test_workflow_saves_evidence_questions_and_both_routes_per_task(self) -> None:
+        """Verify requests and saved artifacts from task setup through specialist routing."""
+        diagnosis = self.workflow.run(self.run.diagnosis)
+        prognosis = self.workflow.run(self.run.prognosis)
         self.assertEqual(len(P1_ROLES), 10)
         self.assertEqual(self.sessions, [
             (context.run_id, stage)
@@ -107,7 +107,7 @@ class Box2Tests(unittest.TestCase):
             with self.subTest(reply=reply):
                 self.sessions.clear()
                 self.replies["anomaly"] = reply
-                result = self.box.run(self.run.prognosis)
+                result = self.workflow.run(self.run.prognosis)
                 self.assertIsInstance(result.preparation, RoutingPreparationFailure)
                 self.assertIsNone(result.routing)
                 self.assertEqual(self.sessions, [(self.run.prognosis.run_id, "anomaly")])
@@ -119,13 +119,13 @@ class Box2Tests(unittest.TestCase):
         """A correction gets a new artifact and the original error remains visible."""
         valid_reply = self.replies["sol"]
         self.replies["sol"] = "invalid JSON"
-        failed = self.box.run(self.run.diagnosis)
+        failed = self.workflow.run(self.run.diagnosis)
         self.assertIsNone(failed.routing.specialist_ids)
         self.assertIn("Malformed specialist reply", failed.routing.attempts[0].error)
         original = failed.artifact.read_text(encoding="utf-8")
         self.assertEqual(json.loads(original)["exchanges"][1]["reply"], "invalid JSON")
         self.replies["sol"] = valid_reply
-        corrected = self.box.run(self.run.diagnosis)
+        corrected = self.workflow.run(self.run.diagnosis)
         self.assertEqual(corrected.routing.specialist_ids, ("aerodynamics", "weather", "general"))
         self.assertNotEqual(failed.artifact, corrected.artifact)
         self.assertEqual(failed.artifact.read_text(encoding="utf-8"), original)
