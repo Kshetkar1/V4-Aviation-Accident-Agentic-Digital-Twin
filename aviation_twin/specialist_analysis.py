@@ -1,7 +1,7 @@
 """Run and check P1 specialist analysis for one routed task."""
 
 from dataclasses import dataclass
-from typing import Optional, Protocol
+from typing import Literal, Optional, Protocol
 from uuid import UUID
 
 from .narrative_setup import TaskContext
@@ -62,6 +62,44 @@ class SpecialistFactory(Protocol):
         ...
 
 
+ClaimCategory = Literal["observation", "hypothesis", "missing_information"]
+
+
+@dataclass(frozen=True)
+class ClaimJudgment:
+    """Record an independent judgment and its explanation for one entry."""
+
+    category_matches: bool
+    evidence_supports: Optional[bool]
+    reason: str
+
+
+class ClaimReviewer(Protocol):
+    """Assess meaning independently of the specialist and quote-offset checks."""
+
+    def __call__(
+        self, request: SpecialistRequest, category: ClaimCategory, claim: SpecialistClaim
+    ) -> ClaimJudgment:
+        """Check the entry against the task and its source in context.
+
+        Observations report evidence, hypotheses propose explanations or possible
+        developments, and missing information names an unresolved gap. A quote
+        must substantiate the observation or support the hypothesis as a possibility.
+        Use None for uncited evidence. Treat later findings as retrospective.
+        """
+        ...
+
+
+@dataclass(frozen=True)
+class ClaimReview:
+    """Keep the original entry, its judgment, and whether it was retained."""
+
+    category: ClaimCategory
+    claim: SpecialistClaim
+    judgment: ClaimJudgment
+    accepted: bool
+
+
 @dataclass(frozen=True)
 class SpecialistAttempt:
     """Record one request and its accepted reply or visible failure."""
@@ -69,6 +107,7 @@ class SpecialistAttempt:
     request: SpecialistRequest
     reply: Optional[SpecialistReply]
     error: Optional[str] = None
+    reviews: tuple[ClaimReview, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -104,9 +143,10 @@ def _validate_reply(reply: SpecialistReply, text: str) -> None:
 class SpecialistRunner:
     """Run only the selected specialists with isolated sessions and no retrieval."""
 
-    def __init__(self, sessions: SpecialistFactory) -> None:
-        """Accept a session factory so the workflow can be exercised offline."""
+    def __init__(self, sessions: SpecialistFactory, reviewer: ClaimReviewer) -> None:
+        """Accept separate specialist and claim-review dependencies."""
         self._sessions = sessions
+        self._reviewer = reviewer
 
     def run(self, routing: RoutingResult) -> SpecialistAnalysis:
         """Use validated routing, keeping failures separate from accepted analysis."""
@@ -129,4 +169,54 @@ class SpecialistRunner:
             _validate_reply(reply, request.context.narrative.text)
         except (SpecialistUnavailable, ValueError) as error:
             return SpecialistAttempt(request, None, str(error) or "Specialist analysis failed.")
-        return SpecialistAttempt(request, reply)
+        reviews = []
+        try:
+            for claim in reply.observations:
+                reviews.append(self._review_claim(request, "observation", claim))
+            for claim in reply.hypotheses:
+                reviews.append(self._review_claim(request, "hypothesis", claim))
+            for item in reply.missing_information:
+                reviews.append(self._review_claim(
+                    request, "missing_information", SpecialistClaim(item)
+                ))
+        except (SpecialistUnavailable, ValueError) as error:
+            return SpecialistAttempt(request, None, f"Claim review failed: {error}", tuple(reviews))
+
+        accepted = SpecialistReply(
+            observations=tuple(
+                r.claim for r in reviews if r.accepted and r.category == "observation"
+            ),
+            hypotheses=tuple(
+                r.claim for r in reviews if r.accepted and r.category == "hypothesis"
+            ),
+            missing_information=tuple(
+                r.claim.statement for r in reviews
+                if r.accepted and r.category == "missing_information"
+            ),
+        )
+        if reviews and not any(review.accepted for review in reviews):
+            return SpecialistAttempt(
+                request, None, "Claim review rejected every entry.", tuple(reviews)
+            )
+        return SpecialistAttempt(request, accepted, reviews=tuple(reviews))
+
+    def _review_claim(
+        self, request: SpecialistRequest, category: ClaimCategory, claim: SpecialistClaim
+    ) -> ClaimReview:
+        """Retain only entries that pass category and applicable evidence checks."""
+        judgment = self._reviewer(request, category, claim)
+        if (
+            not isinstance(judgment, ClaimJudgment)
+            or type(judgment.category_matches) is not bool
+            or not isinstance(judgment.reason, str)
+            or not judgment.reason.strip()
+            or (bool(claim.evidence) and type(judgment.evidence_supports) is not bool)
+            or (not claim.evidence and judgment.evidence_supports is not None)
+        ):
+            raise ValueError("Expected a category decision, applicable evidence decision, and reason.")
+
+        # Uncited hypotheses can remain possibilities, with evidence support unknown.
+        accepted = judgment.category_matches and (
+            not claim.evidence or judgment.evidence_supports is True
+        )
+        return ClaimReview(category, claim, judgment, accepted)
