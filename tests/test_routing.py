@@ -117,6 +117,20 @@ class DualRouterTests(unittest.TestCase):
                 self.assertEqual(result.attempts[0].selections, (choice,))
                 self.assertEqual(result.attempts[1].selections, self.opus_choices)
 
+    def test_one_empty_reply_can_be_combined_with_valid_choices(self) -> None:
+        """One empty reply leaves the other router's valid choices usable."""
+        for empty_router in (self.sol, self.opus):
+            with self.subTest(empty_router=empty_router):
+                self.sol.select.return_value = self.sol_choices
+                self.opus.select.return_value = self.opus_choices
+                empty_router.select.return_value = ()
+                result = self.router.route(self.diagnosis)
+                expected = ("aerodynamics", "weather", "general") if empty_router is self.sol else (
+                    "aerodynamics", "general"
+                )
+                self.assertEqual(result.specialist_ids, expected)
+                self.assertIsNone(result.incomplete_reason)
+
     def test_malformed_reply_and_unavailable_router_are_visible(self) -> None:
         """A malformed or unavailable reply produces an error and no merged list."""
         self.sol.select.return_value = {"role_id": "weather"}

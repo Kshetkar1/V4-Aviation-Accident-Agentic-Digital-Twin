@@ -50,11 +50,12 @@ class ModelExchange:
 
 @dataclass(frozen=True)
 class RoutingWorkflowResult:
-    """Return the in-memory outcome and the location of its saved record."""
+    """Return the outcome and the locations of its saved records."""
 
     preparation: Union[PreparedRoutingInput, RoutingPreparationFailure]
     routing: Optional[RoutingResult]
     artifact: Path
+    preparation_artifact: Optional[Path] = None
 
 
 class RoutingResultStore:
@@ -64,25 +65,37 @@ class RoutingResultStore:
         """Use a caller-supplied private runtime directory."""
         self._directory = directory
 
+    def save_preparation(self, preparation: PreparedRoutingInput) -> Path:
+        """Save the task, question and evidence before any router opens."""
+        return self._publish(
+            preparation.context.run_id, "pre-routing-", asdict(preparation)
+        )
+
     def save(
         self, context: TaskContext,
         preparation: Union[PreparedRoutingInput, RoutingPreparationFailure],
         routing: Optional[RoutingResult], exchanges: list[ModelExchange],
+        preparation_artifact: Optional[Path] = None,
     ) -> Path:
-        """Publish a complete JSON artifact without overwriting an earlier attempt."""
-        directory = self._directory / str(context.run_id)
+        """Save the outcome and link to the question saved for this attempt."""
+        return self._publish(context.run_id, "routing-", {
+            "context": asdict(context),
+            "preparation": asdict(preparation),
+            "preparation_artifact": preparation_artifact.name if preparation_artifact else None,
+            "routing": asdict(routing) if routing is not None else None,
+            "exchanges": [asdict(exchange) for exchange in exchanges],
+        })
+
+    def _publish(self, run_id: UUID, prefix: str, record: dict) -> Path:
+        """Publish a complete JSON artifact without overwriting an earlier file."""
+        directory = self._directory / str(run_id)
         directory.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(
-            "w", encoding="utf-8", dir=directory, prefix="routing-", suffix=".tmp", delete=False
+            "w", encoding="utf-8", dir=directory, prefix=prefix, suffix=".tmp", delete=False
         ) as stream:
             temporary = Path(stream.name)
             try:
-                json.dump({
-                    "context": asdict(context),
-                    "preparation": asdict(preparation),
-                    "routing": asdict(routing) if routing is not None else None,
-                    "exchanges": [asdict(exchange) for exchange in exchanges],
-                }, stream, default=str, ensure_ascii=False, indent=2)
+                json.dump(record, stream, default=str, ensure_ascii=False, indent=2)
                 stream.close()
                 artifact = temporary.with_suffix(".json")
                 os.link(temporary, artifact)
@@ -218,9 +231,13 @@ class RoutingWorkflow:
             )
 
         routing = None
+        preparation_artifact = None
         if isinstance(preparation, PreparedRoutingInput):
+            preparation_artifact = self._store.save_preparation(preparation)
             routing = DualRouter(
                 _SessionRouter(sessions, "sol"), _SessionRouter(sessions, "opus"), P1_ROLES
             ).route(preparation)
-        artifact = self._store.save(context, preparation, routing, sessions.exchanges)
-        return RoutingWorkflowResult(preparation, routing, artifact)
+        artifact = self._store.save(
+            context, preparation, routing, sessions.exchanges, preparation_artifact
+        )
+        return RoutingWorkflowResult(preparation, routing, artifact, preparation_artifact)

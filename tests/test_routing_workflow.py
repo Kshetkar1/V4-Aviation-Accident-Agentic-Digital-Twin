@@ -114,6 +114,74 @@ class RoutingWorkflowTests(unittest.TestCase):
                 record = json.loads(result.artifact.read_text(encoding="utf-8"))
                 self.assertEqual(record["exchanges"][0]["reply"], reply)
                 self.assertIsNone(record["routing"])
+                self.assertIsNone(result.preparation_artifact)
+                self.assertIsNone(record["preparation_artifact"])
+
+    def test_question_is_saved_before_either_router_session_opens(self) -> None:
+        """Both routers can read the same complete preparation before any routing output."""
+        snapshots = {}
+
+        def observe_session(run_id, stage):
+            """Inspect the saved record at the router session boundary."""
+            if stage in ("sol", "opus"):
+                records = list((self.directory / str(run_id)).glob("pre-routing-*.json"))
+                self.assertEqual(len(records), 1)
+                snapshots[stage] = json.loads(records[0].read_text(encoding="utf-8"))
+                self.assertFalse(list(records[0].parent.glob("routing-*.json")))
+            return self.new_session(run_id, stage)
+
+        workflow = RoutingWorkflow(observe_session, RoutingResultStore(self.directory))
+        result = workflow.run(self.run.diagnosis)
+        record = json.loads(result.artifact.read_text(encoding="utf-8"))
+
+        self.assertEqual(list(snapshots), ["sol", "opus"])
+        self.assertEqual(snapshots["sol"], snapshots["opus"])
+        self.assertEqual(snapshots["sol"], record["preparation"])
+        self.assertEqual(snapshots["sol"]["question"], result.preparation.question)
+        self.assertEqual(snapshots["sol"]["focus"]["anomaly"]["start"], 16)
+        self.assertEqual(snapshots["sol"]["context"]["run_id"], str(self.run.diagnosis.run_id))
+        self.assertEqual(record["preparation_artifact"], result.preparation_artifact.name)
+
+    def test_interrupted_routing_leaves_the_prepared_question_on_disk(self) -> None:
+        """A stop in the first router leaves the preparation available for review."""
+        def interrupted_session(run_id, stage):
+            """Interrupt after opening the Sol session and before returning a reply."""
+            exchange = self.new_session(run_id, stage)
+            if stage != "sol":
+                return exchange
+
+            def interrupt(request: str) -> str:
+                """Simulate an interruption during the first routing request."""
+                raise KeyboardInterrupt
+
+            return interrupt
+
+        workflow = RoutingWorkflow(interrupted_session, RoutingResultStore(self.directory))
+        with self.assertRaises(KeyboardInterrupt):
+            workflow.run(self.run.diagnosis)
+
+        run_id = self.run.diagnosis.run_id
+        self.assertEqual(self.sessions, [(run_id, "anomaly"), (run_id, "sol")])
+        directory = self.directory / str(run_id)
+        files = list(directory.glob("pre-routing-*.json"))
+        self.assertEqual(len(files), 1)
+        self.assertIn("causal findings", json.loads(files[0].read_text())["question"])
+        self.assertFalse(list(directory.glob("routing-*.json")))
+
+    def test_two_empty_replies_save_incomplete_result_and_both_replies(self) -> None:
+        """Two abstentions leave specialist routing incomplete."""
+        self.replies.update(sol="[]", opus="[]")
+        result = self.workflow.run(self.run.diagnosis)
+        record = json.loads(result.artifact.read_text(encoding="utf-8"))
+        routing = record["routing"]
+
+        self.assertIsNone(routing["specialist_ids"])
+        self.assertEqual(routing["incomplete_reason"], "Both routers returned no specialist choices.")
+        self.assertEqual(
+            [(attempt["router_id"], attempt["selections"]) for attempt in routing["attempts"]],
+            [("sol", []), ("opus", [])],
+        )
+        self.assertEqual([exchange["reply"] for exchange in record["exchanges"][1:]], ["[]", "[]"])
 
     def test_invalid_raw_reply_and_corrected_attempt_are_saved_separately(self) -> None:
         """A correction gets a new artifact and the original error remains visible."""

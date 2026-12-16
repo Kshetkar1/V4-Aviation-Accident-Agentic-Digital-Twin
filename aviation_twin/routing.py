@@ -61,11 +61,12 @@ class RoutingAttempt:
 
 @dataclass(frozen=True)
 class RoutingResult:
-    """Keep both attempts and publish a specialist list only when both are valid."""
+    """Keep both attempts and return a specialist list or an incomplete result."""
 
     request: RoutingRequest
     attempts: tuple[RoutingAttempt, RoutingAttempt]
     specialist_ids: Optional[tuple[str, ...]]
+    incomplete_reason: Optional[str] = None
 
 
 class DualRouter:
@@ -97,6 +98,11 @@ class DualRouter:
             return RoutingResult(request, attempts, None)
 
         choices = (sol.selections or ()) + (opus.selections or ())
+        if not choices:
+            return RoutingResult(
+                request, attempts, None, "Both routers returned no specialist choices."
+            )
+
         specialist_ids = tuple(dict.fromkeys([choice.role_id for choice in choices] + ["general"]))
         return RoutingResult(request, attempts, specialist_ids)
 
