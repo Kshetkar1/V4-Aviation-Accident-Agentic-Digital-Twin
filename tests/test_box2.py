@@ -42,7 +42,7 @@ class Box2Tests(unittest.TestCase):
                 "evidence": {"quote": "the aircraft rolled abruptly left without a commanded turn",
                              "start": 16, "end": 74},
             }]),
-            "sonnet": json.dumps([
+            "opus": json.dumps([
                 {"role_id": "aerodynamics", "reason": "Review aircraft motion."},
                 {"role_id": "weather", "reason": "The crew reported turbulence."},
             ]),
@@ -68,7 +68,7 @@ class Box2Tests(unittest.TestCase):
         self.assertEqual(self.sessions, [
             (context.run_id, stage)
             for context in (self.run.diagnosis, self.run.prognosis)
-            for stage in ("anomaly", "sol", "sonnet")
+            for stage in ("anomaly", "sol", "opus")
         ])
         self.assertEqual(self.requests[1][2], self.requests[2][2])
         self.assertEqual(self.requests[4][2], self.requests[5][2])
@@ -94,7 +94,7 @@ class Box2Tests(unittest.TestCase):
             self.assertEqual(record["routing"]["specialist_ids"],
                              ["aerodynamics", "weather", "general"])
             self.assertEqual([attempt["router_id"] for attempt in record["routing"]["attempts"]],
-                             ["sol", "sonnet"])
+                             ["sol", "opus"])
             self.assertEqual(
                 record["routing"]["attempts"][0]["selections"][0]["evidence"]["start"], 16
             )

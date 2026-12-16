@@ -55,30 +55,30 @@ class DualRouterTests(unittest.TestCase):
             SpecialistRole("general", "General", "Review the case across specialties."),
         )
         self.sol = Mock(spec=SpecialistRouter)
-        self.sonnet = Mock(spec=SpecialistRouter)
+        self.opus = Mock(spec=SpecialistRouter)
         self.sol_choices = (
             RoleSelection("aerodynamics", "Review the unexpected roll.", self.anomaly),
         )
-        self.sonnet_choices = (
+        self.opus_choices = (
             RoleSelection("aerodynamics", "Examine the reported motion."),
             RoleSelection("weather", "Review the turbulence report."),
         )
         self.sol.select.return_value = self.sol_choices
-        self.sonnet.select.return_value = self.sonnet_choices
-        self.router = DualRouter(self.sol, self.sonnet, self.roles)
+        self.opus.select.return_value = self.opus_choices
+        self.router = DualRouter(self.sol, self.opus, self.roles)
 
     def test_routes_the_same_question_independently_and_preserves_each_reply(self) -> None:
         """Both routers see the same input, with no first response in the second request."""
         result = self.router.route(self.diagnosis)
         self.sol.select.assert_called_once_with(result.request)
-        self.sonnet.select.assert_called_once_with(result.request)
-        self.assertIs(self.sol.select.call_args.args[0], self.sonnet.select.call_args.args[0])
+        self.opus.select.assert_called_once_with(result.request)
+        self.assertIs(self.sol.select.call_args.args[0], self.opus.select.call_args.args[0])
         self.assertEqual(result.request.context.narrative.text, self.text)
         self.assertEqual(result.request.question, self.diagnosis.question)
         self.assertEqual(result.request.roles, self.roles)
         self.assertEqual(
             [(attempt.router_id, attempt.selections, attempt.error) for attempt in result.attempts],
-            [("sol", self.sol_choices, None), ("sonnet", self.sonnet_choices, None)],
+            [("sol", self.sol_choices, None), ("opus", self.opus_choices, None)],
         )
         self.assertEqual(result.specialist_ids, ("aerodynamics", "weather", "general"))
 
@@ -86,7 +86,7 @@ class DualRouterTests(unittest.TestCase):
         """A prognosis request has its own identity and excludes diagnosis output."""
         diagnosis_result = self.router.route(self.diagnosis)
         self.sol.select.return_value = (RoleSelection("general", "Review the full sequence."),)
-        self.sonnet.select.return_value = (RoleSelection("general", "Review later events."),)
+        self.opus.select.return_value = (RoleSelection("general", "Review later events."),)
         prognosis_result = self.router.route(self.prognosis)
 
         request = prognosis_result.request
@@ -115,12 +115,12 @@ class DualRouterTests(unittest.TestCase):
                 self.assertIsNone(result.specialist_ids)
                 self.assertIn(expected_error, result.attempts[0].error)
                 self.assertEqual(result.attempts[0].selections, (choice,))
-                self.assertEqual(result.attempts[1].selections, self.sonnet_choices)
+                self.assertEqual(result.attempts[1].selections, self.opus_choices)
 
     def test_malformed_reply_and_unavailable_router_are_visible(self) -> None:
         """A malformed or unavailable reply produces an error and no merged list."""
         self.sol.select.return_value = {"role_id": "weather"}
-        self.sonnet.select.side_effect = RoutingUnavailable("Test router unavailable.")
+        self.opus.select.side_effect = RoutingUnavailable("Test router unavailable.")
         result = self.router.route(self.diagnosis)
 
         self.assertIsNone(result.specialist_ids)

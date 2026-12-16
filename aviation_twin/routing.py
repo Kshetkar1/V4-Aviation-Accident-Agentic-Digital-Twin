@@ -74,12 +74,12 @@ class DualRouter:
     def __init__(
         self,
         sol: SpecialistRouter,
-        sonnet: SpecialistRouter,
+        opus: SpecialistRouter,
         roles: tuple[SpecialistRole, ...],
     ) -> None:
         """Bind the two routers and a shared catalog that includes General."""
         self._sol = sol
-        self._sonnet = sonnet
+        self._opus = opus
         self._roles = roles
         self._role_ids = frozenset(role.role_id for role in roles)
         if "general" not in self._role_ids or len(self._role_ids) != len(roles):
@@ -89,14 +89,14 @@ class DualRouter:
         """Route one prepared task and preserve both decisions before merging."""
         request = RoutingRequest(prepared.context, prepared.question, self._roles)
         sol = self._attempt("sol", self._sol, request)
-        sonnet = self._attempt("sonnet", self._sonnet, request)
-        attempts = (sol, sonnet)
+        opus = self._attempt("opus", self._opus, request)
+        attempts = (sol, opus)
 
         # A failed reply must stay visible rather than look like a successful merge.
-        if sol.error is not None or sonnet.error is not None:
+        if sol.error is not None or opus.error is not None:
             return RoutingResult(request, attempts, None)
 
-        choices = (sol.selections or ()) + (sonnet.selections or ())
+        choices = (sol.selections or ()) + (opus.selections or ())
         specialist_ids = tuple(dict.fromkeys([choice.role_id for choice in choices] + ["general"]))
         return RoutingResult(request, attempts, specialist_ids)
 

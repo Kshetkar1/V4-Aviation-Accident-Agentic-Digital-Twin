@@ -33,7 +33,7 @@ P1_ROLES = (
     SpecialistRole("general", "General", "Review the case across specialties and consider alternatives."),
 )
 
-Stage = Literal["anomaly", "sol", "sonnet"]
+Stage = Literal["anomaly", "sol", "opus"]
 Session = Callable[[str], str]
 SessionFactory = Callable[[UUID, Stage], Session]
 
@@ -220,7 +220,7 @@ class Box2:
         routing = None
         if isinstance(preparation, PreparedRoutingInput):
             routing = DualRouter(
-                _SessionRouter(sessions, "sol"), _SessionRouter(sessions, "sonnet"), P1_ROLES
+                _SessionRouter(sessions, "sol"), _SessionRouter(sessions, "opus"), P1_ROLES
             ).route(preparation)
         artifact = self._store.save(context, preparation, routing, sessions.exchanges)
         return Box2Result(preparation, routing, artifact)
